@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fort Builder</title>
+<meta name="claude:search" content="A castle-building game for kids. Drag pillar towers and gate cards onto a 2.5D map, press Done, and the game joins them with fortress walls, then rates the design and explains its strengths and weaknesses. Pan and zoom the map like a real-time strategy game such as Age of Empires or Tiny Glade. Three terrains: Chinese terraces, desert oasis, pine highlands.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#fbf3e0;--ink:#2b3a42;--mute:#6b6a5c;--line:#e3d3ae;--red:#b8402f;--jade:#2f7d62;--gold:#e5a93c;--ok:#2f7d62;--bad:#b8402f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#1f2b31;--ink:#f3ead6;--mute:#b5ad98;--line:#42535b;--ok:#6fd3a8;--bad:#ff8f7c}}
+:root[data-theme="dark"]{--paper:#1f2b31;--ink:#f3ead6;--mute:#b5ad98;--line:#42535b;--ok:#6fd3a8;--bad:#ff8f7c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:#20303a;font:600 15px Nunito,system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none}
+[hidden]{display:none!important}
+.fd{font-family:Fredoka,system-ui,sans-serif;font-weight:700}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.panel{position:fixed;background:var(--paper);color:var(--ink);border:2px solid var(--line);border-radius:16px;box-shadow:0 6px 20px #0004}
+.btn{font:800 14px Nunito,system-ui,sans-serif;border:0;border-radius:12px;padding:8px 12px;cursor:pointer;background:var(--line);color:var(--ink)}
+.btn.red{background:var(--red);color:#fff}.btn.jade{background:var(--jade);color:#fff}.btn.on{outline:3px solid var(--gold)}
+.btn:disabled{opacity:.4;cursor:not-allowed}.btn:focus-visible,.card:focus-visible{outline:3px solid var(--gold)}
+#top{top:calc(8px + env(safe-area-inset-top,0px));left:8px;padding:6px 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:calc(100vw - 240px)}
+#zoom{top:calc(8px + env(safe-area-inset-top,0px));right:8px;padding:6px;display:flex;gap:6px}
+#mini{top:calc(64px + env(safe-area-inset-top,0px));right:8px;width:180px;height:101px;padding:0;overflow:hidden;touch-action:none;cursor:pointer}
+#status{top:calc(64px + env(safe-area-inset-top,0px));left:8px;padding:8px 12px;max-width:min(360px,calc(100vw - 210px))}
+#toast{position:fixed;left:50%;top:40%;transform:translateX(-50%);background:var(--red);color:#fff;padding:10px 16px;border-radius:12px;font-weight:800;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;text-align:center}
+#deck{bottom:calc(8px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);padding:8px 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:98vw}
+.card{width:96px;padding:6px 4px;border:2px solid var(--line);border-radius:14px;text-align:center;cursor:grab;touch-action:none;position:relative;background:var(--paper)}
+.card.on{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold)}.card.zero{opacity:.35;pointer-events:none}
+.card img{height:62px;max-width:80px;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+.card b{display:block;font-size:13px}.card i{position:absolute;top:-8px;right:-8px;background:var(--red);color:#fff;border-radius:99px;padding:1px 8px;font:800 13px Nunito;font-style:normal}
+#report{top:calc(116px + env(safe-area-inset-top,0px));left:8px;width:min(380px,calc(100vw - 16px));max-height:calc(100% - 270px);overflow:auto;padding:12px}
+#report canvas{width:100%;border-radius:10px;border:2px solid var(--line);display:block;margin:8px 0}
+.rh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:18px}
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}#chips span{background:var(--line);border-radius:99px;padding:3px 10px;font-size:12.5px;font-weight:800}
+#rl{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13.5px;line-height:1.35}#rl li{padding-left:6px;border-left:4px solid}
+#rl .ok{border-color:var(--ok)}#rl .bad{border-color:var(--bad)}#rf{font-size:12.5px;color:var(--mute);line-height:1.4}
+@media (max-width:640px){#mini{width:130px;height:73px}#status{max-width:calc(100vw - 16px);top:calc(112px + env(safe-area-inset-top,0px))}#report{top:calc(160px + env(safe-area-inset-top,0px))}.card{width:80px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Fort building map"></canvas>
+<div id="top" class="panel"><b class="fd">🏰 Fort Builder</b><span id="themes"></span></div>
+<div id="zoom" class="panel"><button class="btn" id="zi" aria-label="Zoom in">＋</button><button class="btn" id="zo" aria-label="Zoom out">－</button><button class="btn" id="bFit" aria-label="Zoom to fit my fort" title="Zoom to my fort">🔎</button><button class="btn" id="bMap" aria-label="Show whole map" title="Whole map">🗺️</button></div>
+<canvas id="mini" class="panel" width="180" height="101"></canvas>
+<div id="status" class="panel"></div>
+<div id="toast"></div>
+<section id="report" class="panel" hidden>
+  <div class="rh"><b id="rt" class="fd"></b><button class="btn" id="rx" aria-label="Close report">✕</button></div>
+  <div id="rs" class="fd"></div><canvas id="bp" width="300" height="169"></canvas>
+  <div id="chips"></div><ul id="rl"></ul><p id="rf"></p>
+</section>
+<div id="deck" class="panel">
+  <span id="cards" style="display:flex;gap:12px"></span>
+  <button class="btn" id="bReset">🗑️ Clear</button>
+  <button class="btn jade" id="bDone" disabled>✔ Done</button>
+  <button class="btn" id="bEdit" hidden>✏️ Edit fort</button>
+  <button class="btn" id="bRep" hidden>📜 Report</button>
+</div>
+
+<script>
+/* ===========================================================================
+   FORT BUILDER — sections are separated so they port 1:1 to Python / Ren'Py:
+   1 CONFIG+DATA   2 LOGIC (tour, analysis; no drawing)   3 RENDER   4 INPUT/UI
+   =========================================================================== */
+
+/* ---------- 1. CONFIG + DATA ---------- */
+const W=2400,H=1350;                       // world size (terrain image is stretched to this)
+const N_PILLAR=6,N_GATE=2;                 // card limits: change freely
+const MIN_GAP=95, BOW=520;                 // spacing between pieces, archer reach (world px)
+const WL={A:[265,672],E:[365,182],H:497,D:[150,-90],k:.2}; // wall sprite tile (px in wall.webp): front-bottom corner, one pillar-to-pillar bay, face height, depth, world scale
+const WLEN=Math.hypot(WL.E[0],WL.E[1])*WL.k;  // natural length of one wall tile in the world
+const PH=170, GH=150, CH=105;               // sprite heights: pillar, gate, cottage
+const KEYS=[...['chinese','desert','highland','meadow'].map(t=>'terrain_'+t),...['chinese','desert','highland'].flatMap(t=>['pillar_','gate_'].map(p=>p+t)),'cottage','wall'];
+const THEMES={
+ chinese:{name:'Chinese Terraces',icon:'🏯',stone:['#d9c89d','#b5a273','#efe3bf'],trim:'#a63a2d',water:'river',spr:'chinese',
+  fact:'Builders in the Chinese river valleys cut stone-walled terraces into hills and topped their gate towers with curved tile roofs. Wide courtyards stayed safe behind thick, high walls.'},
+ desert:{name:'Sunlit Oasis',icon:'🏜️',stone:['#e7b56f','#c68b4b','#f6d29a'],trim:'#b5532b',water:'oasis',spr:'desert',
+  fact:'Desert forts used thick sandstone and rammed earth to keep out heat. Whoever held the oasis held the water, so towns were built to wrap around it.'},
+ highland:{name:'Pine Highlands',icon:'🌲',stone:['#9b9b89','#72725e','#bdbdab'],trim:'#6b5338',water:'stream',spr:'highland',
+  fact:'Highland builders used heavy granite and steep slate roofs. Rocky ridges gave free height for lookouts, and fast streams brought fresh water.'},
+ meadow:{name:'Riverside Meadow',icon:'🌾',water:'river',spr:'highland',
+  fact:'Rivers and lakes protected many real castles: water in front slows attackers and water inside keeps defenders alive. Open meadows give farmers room, but a fort needs walls where the land is flat.'}};
+// water as [x,y,radius] points (0-1 of the map) joined into a river, or an ellipse [cx,cy,rx,ry]
+const WATER={
+ chinese:{l:[[0,.76,.06],[.12,.78,.065],[.25,.82,.055],[.36,.88,.05],[.45,.9,.045],[.58,.88,.045],[.72,.92,.05],[.84,1,.05]]},
+ desert:{e:[.35,.37,.12,.09]},
+ highland:{l:[[1,.6,.04],[.9,.66,.04],[.82,.76,.045],[.72,.86,.045],[.62,.95,.05],[.55,1.02,.05]]},
+ meadow:{l:[[1,.62,.03],[.9,.63,.03],[.78,.66,.03],[.66,.7,.03],[.52,.73,.03],[.4,.77,.035],[.3,.83,.06],[.15,.92,.12],[0,.98,.16]]}};
+const HIGH={chinese:[[.67,.12,.17],[.15,.28,.1]],desert:[[.09,.15,.08],[.65,.1,.08],[.83,.12,.07],[.97,.48,.07]],highland:[[.78,.25,.15],[.15,.2,.12]],meadow:[]}; // [x,y,r] high ground
+
+/* ---------- 2. LOGIC (pure functions — no drawing) ---------- */
+const hyp=Math.hypot, rad2deg=180/Math.PI;
+function segDist(px,py,a,b){const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/(dx*dx+dy*dy||1)));return hyp(px-a.x-dx*t,py-a.y-dy*t)}
+function inPoly(x,y,P){let r=false;for(let i=0,j=P.length-1;i<P.length;j=i++){if((P[i].y>y)!==(P[j].y>y)&&x<(P[j].x-P[i].x)*(y-P[i].y)/(P[j].y-P[i].y)+P[i].x)r=!r}return r}
+function area(P){let s=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length];s+=p.x*q.y-q.x*p.y});return s/2}
+function isWet(x,y,th){const w=WATER[th];
+ if(w.e)return((x/W-w.e[0])/w.e[2])**2+((y/H-w.e[1])/w.e[3])**2<1;
+ for(let i=0;i<w.l.length-1;i++){const[ax,ay,ar]=w.l[i],[bx,by,br]=w.l[i+1],a={x:ax*W,y:ay*H},b={x:bx*W,y:by*H};
+  const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)));
+  if(hyp(x-a.x-dx*t,y-a.y-dy*t)<(ar+(br-ar)*t)*W)return true}
+ return false}
+// "Connect the dots": shortest closed loop through every piece. Start angle-sorted, then 2-opt removes crossings.
+function makeTour(pts){
+ const c={x:pts.reduce((s,p)=>s+p.x,0)/pts.length,y:pts.reduce((s,p)=>s+p.y,0)/pts.length};
+ const t=[...pts].sort((p,q)=>Math.atan2(p.y-c.y,p.x-c.x)-Math.atan2(q.y-c.y,q.x-c.x)),n=t.length,d=(a,b)=>hyp(a.x-b.x,a.y-b.y);
+ for(let imp=true;imp;){imp=false;for(let i=0;i<n-1;i++)for(let j=i+2;j<n;j++){if(i===0&&j===n-1)continue;
+  if(d(t[i],t[i+1])+d(t[j],t[(j+1)%n])>d(t[i],t[j])+d(t[i+1],t[(j+1)%n])+1e-6){t.splice(i+1,j-i,...t.slice(i+1,j+1).reverse());imp=true}}}
+ if(area(t)<0)t.reverse();return t}
+function pickHouses(T,th,pieces){ // up to 3 cottage spots deep inside the walls, on dry land
+ const xs=T.map(p=>p.x),ys=T.map(p=>p.y),c=[];
+ for(let x=Math.min(...xs);x<=Math.max(...xs);x+=40)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=40){
+  if(!inPoly(x,y,T)||isWet(x,y,th)||pieces.some(p=>hyp(p.x-x,p.y-y)<115))continue;
+  const e=Math.min(...T.map((p,i)=>segDist(x,y,p,T[(i+1)%T.length])));if(e>70)c.push({x,y,e})}
+ c.sort((a,b)=>b.e-a.e);const out=[];for(const p of c)if(out.length<3&&out.every(o=>hyp(o.x-p.x,o.y-p.y)>160))out.push(p);return out}
+// The "model" that studies the layout: a transparent rule-based architect (swap for an LLM call if you want).
+function analyze(T,th,houses){
+ const n=T.length,A=Math.abs(area(T)),edges=T.map((p,i)=>[p,T[(i+1)%n]]),P=edges.reduce((s,[a,b])=>s+hyp(a.x-b.x,a.y-b.y),0);
+ const info=THEMES[th],items=[];let score=50;const add=(ok,t,w)=>{items.push({ok,t});score+=ok?w:-w};
+ const compact=4*Math.PI*A/(P*P);
+ if(compact>.62)add(1,'🛡️ Compact shape: a rounder fort needs less wall for the space inside, so there are fewer places to attack.',14);
+ else if(compact<.4)add(0,'📏 Long and stretched out: a thin fort needs lots of wall, and soldiers end up spread too far apart.',12);
+ const longW=edges.filter(([a,b])=>hyp(a.x-b.x,a.y-b.y)>BOW).length;
+ if(longW)add(0,`🏹 ${longW} wall stretch${longW>1?'es are':' is'} too long for archers to cover the middle, so enemies could ram or dig there unseen.`,12);
+ else add(1,'🏹 Towers are close enough together that archers can cover every part of the wall.',12);
+ let sharp=0,dent=0;
+ const turn=T.map((c,i)=>{const p=T[(i+n-1)%n],q=T[(i+1)%n],v=[c.x-p.x,c.y-p.y],u=[q.x-c.x,q.y-c.y];return Math.atan2(v[0]*u[1]-v[1]*u[0],v[0]*u[0]+v[1]*u[1])*rad2deg});
+ turn.forEach(t=>{if(180-t<60&&t>0)sharp++;if(t<-12)dent++});
+ if(sharp)add(0,'📐 Sharp corner (under 60°): a thin point that is hard to guard, where enemies can hide from arrows.',Math.min(16,8*sharp));
+ if(dent)add(0,'↩️ Inward dent: attackers there can hit two walls at once, and defenders can’t see around the bend.',Math.min(16,8*dent));
+ if(!sharp&&!dent)add(1,'⭐ Wide, strong corners let defenders see along both walls.',10);
+ const gi=T.map((p,i)=>p.gate?i:-1).filter(i=>i>=0);
+ if(gi.some(i=>T[(i+1)%n].gate||T[(i+n-1)%n].gate))add(0,'🚪 Two gates sit side by side: that doubles the weak spot with no tower between them.',10);
+ else if(gi.length)add(1,'🚪 Every gate has a tower guarding each side, so attackers must pass two lookouts.',8);
+ let cross=false;edges.forEach(([a,b])=>{for(let k=1;k<16;k++)if(isWet(a.x+(b.x-a.x)*k/16,a.y+(b.y-a.y)*k/16,th))cross=true});
+ const w=WATER[th],wp=w.e?[[w.e[0],w.e[1]]]:w.l,inside=wp.some(([x,y])=>inPoly(x*W,y*H,T));
+ if(cross)add(0,`🌊 A wall crosses the ${info.water}: soft, wet ground weakens the foundations and enemies can slip underneath.`,14);
+ if(inside)add(1,`💧 The ${info.water} is inside your walls, so everyone has water during a long siege.`,16);
+ else if(!cross)add(0,`🏜️ No water inside the walls: your people would get thirsty in a long siege.`,6);
+ const hi=T.filter(p=>!p.gate&&HIGH[th].some(([x,y,r])=>hyp(p.x-x*W,p.y-y*H)<r*W)).length;
+ if(hi)add(1,`⛰️ ${hi} tower${hi>1?'s stand':' stands'} on high ground and see farther, so enemies are spotted early.`,Math.min(12,6+3*hi));
+ if(A<140000)add(0,'🏠 Very cramped: there’s no room for homes, a market or farm animals.',8);
+ else if(A>1.2e6)add(0,'🧱 Huge: you’d need a giant army to guard this much wall.',8);
+ else add(1,'🏠 Good size: enough space for homes and a market inside the walls.',8);
+ score=Math.max(5,Math.min(100,Math.round(score)));
+ const title=score>=85?'Grand Master Builder':score>=70?'Castle Architect':score>=50?'Apprentice Mason':'Keep building, builder!';
+ return{score,title,items,compact,P,houses:houses.length,towers:n-gi.length,gates:gi.length,fact:info.fact,name:info.name}}
+
+/* ---------- state + helpers ---------- */
+const $=id=>document.getElementById(id),cv=$('c'),ctx=cv.getContext('2d');
+const url=n=>(window.ASSET_DATA&&ASSET_DATA[n])||`assets/${n}.webp`; // build step can embed images here
+const IM={},S={theme:'chinese',pieces:[],mode:'build',cam:{x:0,y:0,z:1},drag:null,armed:null,pan:null,keys:{},hover:null,
+ tour:[],chunks:[],houses:[],t0:0,report:null,shown:false,lastTap:{t:0,p:null}};
+let dpr=1,vw=0,vh=0,pat=null;
+const zmin=()=>Math.max(vw/W,vh/H),toWorld=(sx,sy)=>({x:sx/S.cam.z+S.cam.x,y:sy/S.cam.z+S.cam.y});
+const ready=()=>S.pieces.filter(p=>!p.gate).length>=2&&S.pieces.some(p=>p.gate); // minimum fort: 2 pillars + 1 gate
+const left=t=>(t==='gate'?N_GATE:N_PILLAR)-S.pieces.filter(p=>p.gate===(t==='gate')).length;
+function clampCam(){const c=S.cam;c.z=Math.max(zmin(),Math.min(4,c.z));
+ const mx=W-vw/c.z,my=H-vh/c.z;c.x=Math.max(0,Math.min(mx,c.x));c.y=Math.max(0,Math.min(my,c.y))}
+function zoomAt(f,sx,sy){S.camTo=null;const w=toWorld(sx,sy);S.cam.z*=f;clampCam();S.cam.x=w.x-sx/S.cam.z;S.cam.y=w.y-sy/S.cam.z;clampCam()}
+function fit(){const P=S.tour.length?S.tour:S.pieces;if(!P.length)return;const xs=P.map(p=>p.x),ys=P.map(p=>p.y),x0=Math.min(...xs)-220,x1=Math.max(...xs)+220,y0=Math.min(...ys)-300,y1=Math.max(...ys)+160;
+ const z=Math.max(zmin(),Math.min(2,vw/(x1-x0),vh/(y1-y0)));S.camTo={z,x:(x0+x1)/2-vw/z/2,y:(y0+y1)/2-vh/z/2}}
+function wholeMap(){S.camTo={z:zmin(),x:0,y:0}}
+function toast(t){const e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.opacity=0,2400)}
+function check(x,y){if(x<60||y<60||x>W-60||y>H-30)return'Stay inside the map.';
+ if(isWet(x,y,S.theme))return'Too wet! Foundations sink in water. Build on dry land.';
+ if(S.pieces.some(p=>hyp(p.x-x,p.y-y)<MIN_GAP))return'Too close to another piece. Leave some space.';return''}
+function place(type,sx,sy){const w=toWorld(sx,sy),err=check(w.x,w.y);if(err){toast(err);return false}
+ S.pieces.push({x:w.x,y:w.y,gate:type==='gate'});if(!left(type))S.armed=null;ui();return true}
+
+/* ---------- actions ---------- */
+function done(){if(!ready())return;
+ S.tour=makeTour(S.pieces);S.houses=pickHouses(S.tour,S.theme,S.pieces);S.report=analyze(S.tour,S.theme,S.houses);
+ S.chunks=[];S.tour.forEach((a,i)=>{const b=S.tour[(i+1)%S.tour.length],k=Math.max(1,Math.round(hyp(b.x-a.x,b.y-a.y)/WLEN));
+  for(let j=0;j<k;j++)S.chunks.push({a:{x:a.x+(b.x-a.x)*j/k,y:a.y+(b.y-a.y)*j/k},b:{x:a.x+(b.x-a.x)*(j+1)/k,y:a.y+(b.y-a.y)*(j+1)/k},i:S.chunks.length})});
+ S.mode='built';S.t0=performance.now();S.shown=false;S.armed=null;ui();fit()}
+function edit(){S.mode='build';S.tour=[];S.chunks=[];S.houses=[];$('report').hidden=true;ui()}
+function reset(){S.pieces=[];edit()}
+function setTheme(t){S.theme=t;const before=S.pieces.length;S.pieces=S.pieces.filter(p=>!isWet(p.x,p.y,t));
+ if(before!==S.pieces.length)toast(`${before-S.pieces.length} piece(s) were in water and went back to your deck.`);
+ edit();themeUI()}
+
+/* ---------- 3. RENDER ---------- */
+function drawWall(c){ // one tile of wall.webp, sheared so its long axis follows the wall (a -> b)
+ const[ax,ay]=WL.A,[ex,ey]=WL.E,[dx,dy]=WL.D,k=WL.k,h=WL.H,q=1.01;
+ let Tx=c.b.x-c.a.x,Ty=c.b.y-c.a.y;const mn=ex*k*.45;if(Math.abs(Tx)<mn)Tx=Tx<0?-mn:mn; // keep near-vertical walls visible
+ const m=(Ty-k*ey)/ex;ctx.save();ctx.transform(Tx/ex,m,0,k,c.a.x-ax*Tx/ex,c.a.y-ax*m-ay*k);
+ ctx.beginPath();[[ax,ay+20],[ax,ay-h],[ax+ex*q,ay-h+ey*q],[ax+ex*q,ay+20+ey*q]].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
+ [[ax,ay-h],[ax+dx,ay-h+dy],[ax+dx+ex*q,ay-h+dy+ey*q],[ax+ex*q,ay-h+ey*q]].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
+ ctx.clip();ctx.drawImage(IM.wall,0,0);ctx.restore()}
+function sprite(key,x,y,h,al=1){const im=IM[key],w=h*im.width/im.height;
+ ctx.fillStyle='rgba(15,25,20,.3)';ctx.beginPath();ctx.ellipse(x+h*.06,y+2,w*.45,Math.max(8,h*.07),0,0,7);ctx.fill();
+ ctx.globalAlpha=al;ctx.drawImage(im,x-w/2,y-h,w,h);ctx.globalAlpha=1}
+const pKey=g=>(g?'gate_':'pillar_')+THEMES[S.theme].spr;
+function frame(now){
+ const dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;
+ if(cv.width!==Math.round(innerWidth*(dpr=devicePixelRatio||1))||cv.height!==Math.round(innerHeight*dpr)){vw=innerWidth;vh=innerHeight;cv.width=vw*dpr;cv.height=vh*dpr;if(!S.cam.z||S.cam.z<zmin())S.cam.z=zmin()*1.25;clampCam()}
+ let vx=0,vy=0;const k=S.keys;vx=(k.d||k.arrowright?1:0)-(k.a||k.arrowleft?1:0);vy=(k.s||k.arrowdown?1:0)-(k.w||k.arrowup?1:0);
+ const h=S.hover;if(h&&!S.drag&&!S.pan){vx+=h.x<20?-1:h.x>vw-20?1:0;vy+=h.y<20?-1:h.y>vh-20?1:0}
+ if(vx||vy){S.camTo=null;S.cam.x+=vx*800*dt/S.cam.z;S.cam.y+=vy*800*dt/S.cam.z;clampCam()}
+ if(S.camTo){const t=S.camTo,c=S.cam,f=1-Math.pow(.001,dt);c.z+=(t.z-c.z)*f;c.x+=(t.x-c.x)*f;c.y+=(t.y-c.y)*f;clampCam();if(Math.abs(t.z-c.z)<.002&&hyp(t.x-c.x,t.y-c.y)<2)S.camTo=null}
+ const z=S.cam.z;ctx.setTransform(dpr*z,0,0,dpr*z,-S.cam.x*z*dpr,-S.cam.y*z*dpr);
+ ctx.drawImage(IM['terrain_'+S.theme],0,0,W,H);
+ const items=S.pieces.map(p=>({y:p.y,f:()=>sprite(pKey(p.gate),p.x,p.y,p.gate?GH:PH)}));
+ if(S.mode==='built'){const prog=Math.min(1,(now-S.t0)/2600)*S.chunks.length;
+  S.chunks.forEach(c=>{if(c.i<prog)items.push({y:(c.a.y+c.b.y)/2,f:()=>drawWall(c)})});
+  if(prog>=S.chunks.length){S.houses.forEach(o=>items.push({y:o.y,f:()=>sprite('cottage',o.x,o.y,CH)}));
+   if(!S.shown&&now-S.t0>3100){S.shown=true;showReport()}}}
+ items.sort((a,b)=>a.y-b.y).forEach(i=>i.f());
+ const d=S.drag;if(d){const w=toWorld(d.x,d.y),bad=check(w.x,w.y);
+  ctx.strokeStyle=bad?'#e5483a':'#3fc98f';ctx.lineWidth=5;ctx.beginPath();ctx.ellipse(w.x,w.y,52,18,0,0,7);ctx.stroke();
+  sprite(pKey(d.gate),w.x,w.y,d.gate?GH:PH,.85)}
+ miniMap();requestAnimationFrame(frame)}
+function miniMap(){const m=$('mini').getContext('2d'),w=180,h=101;m.drawImage(IM['terrain_'+S.theme],0,0,w,h);
+ S.pieces.forEach(p=>{m.fillStyle=p.gate?'#2f7d62':'#b8402f';m.beginPath();m.arc(p.x/W*w,p.y/H*h,3,0,7);m.fill()});
+ if(S.mode==='built'){m.strokeStyle='#fff';m.lineWidth=2;m.beginPath();S.tour.forEach((p,i)=>m[i?'lineTo':'moveTo'](p.x/W*w,p.y/H*h));m.closePath();m.stroke()}
+ m.strokeStyle='#ffd45a';m.lineWidth=2;m.strokeRect(S.cam.x/W*w,S.cam.y/H*h,vw/S.cam.z/W*w,vh/S.cam.z/H*h)}
+
+/* ---------- report ---------- */
+function showReport(){const r=S.report,s=r.score;$('rt').textContent=r.title;$('rs').textContent=`${'★'.repeat(Math.round(s/20))}${'☆'.repeat(5-Math.round(s/20))}  ${s}/100`;
+ const g=$('bp').getContext('2d');g.drawImage(IM['terrain_'+S.theme],0,0,300,169);
+ g.lineJoin='round';g.strokeStyle='#f6e7c1';g.lineWidth=7;g.beginPath();S.tour.forEach((p,i)=>g[i?'lineTo':'moveTo'](p.x/W*300,p.y/H*169));g.closePath();g.stroke();
+ g.strokeStyle='#6b4a2a';g.lineWidth=2;g.stroke();S.houses.forEach(o=>{g.fillStyle='#e9873c';g.fillRect(o.x/W*300-3,o.y/H*169-3,6,6)});
+ S.tour.forEach(p=>{g.fillStyle=p.gate?'#2f7d62':'#b8402f';g.beginPath();g.arc(p.x/W*300,p.y/H*169,p.gate?6:5,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke()});
+ $('chips').innerHTML=`<span>🗼 ${r.towers} towers</span><span>🚪 ${r.gates} gates</span><span>🏠 ${r.houses} homes</span><span>📏 ${Math.round(r.P/10)} paces of wall</span><span>⭕ ${Math.round(r.compact*100)}% compact</span>`;
+ $('rl').innerHTML=r.items.map(i=>`<li class="${i.ok?'ok':'bad'}">${i.t}</li>`).join('');
+ $('rf').textContent=`${r.name}: ${r.fact}`;$('report').hidden=false;ui()}
+
+/* ---------- 4. INPUT + UI ---------- */
+function themeUI(){$('themes').innerHTML='';Object.entries(THEMES).forEach(([k,t])=>{const b=document.createElement('button');b.className='btn'+(k===S.theme?' on':'');b.textContent=`${t.icon} ${t.name}`;b.onclick=()=>setTheme(k);$('themes').append(b)});
+ $('cards').querySelectorAll('img').forEach(i=>i.src=url(i.dataset.t.replace('X',THEMES[S.theme].spr)));ui()}
+function ui(){const rp=left('pillar'),rg=left('gate');
+ document.querySelectorAll('.card').forEach(c=>{const t=c.dataset.type,n=left(t);c.querySelector('i').textContent='×'+n;c.classList.toggle('zero',!n||S.mode!=='build');c.classList.toggle('on',S.armed===t)});
+ $('bDone').hidden=S.mode!=='build';$('bDone').disabled=!ready();$('bReset').hidden=false;$('bEdit').hidden=$('bRep').hidden=S.mode!=='built';$('cards').hidden=S.mode!=='build';
+ $('status').innerHTML=S.mode==='built'?'🏰 Your fort is built! Open the report to see how strong it is, or edit it and try again.':
+  ready()&&rp+rg?`Ready! Press <b>Done</b> to build now, or keep adding (${rp} pillar${rp===1?'':'s'} and ${rg} gate${rg===1?'':'s'} left) for a stronger fort.`:rp+rg?`Drag a card onto <b>dry land</b> (you need at least 2 pillars and 1 gate): ${rp} pillar${rp===1?'':'s'} and ${rg} gate${rg===1?'':'s'} left.<br><small style="color:var(--mute)">Move the map: drag, arrow keys or screen edges. Zoom: scroll or pinch. Double-tap a piece to remove it.</small>`:'All pieces placed! Press <b>Done</b> to build the walls.'}
+[['pillar','Pillar tower'],['gate','Gatehouse']].forEach(([t,l])=>{const c=document.createElement('div');c.className='card';c.dataset.type=t;c.tabIndex=0;
+ c.innerHTML=`<i></i><img alt="" data-t="${t}_X"><b>${l}</b>`;$('cards').append(c);
+ c.onpointerdown=e=>{if(S.mode!=='build'||!left(t))return;e.preventDefault();S.drag={type:t,gate:t==='gate',x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false}};
+ c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){S.armed=S.armed===t?null:t;ui()}}});
+const hit=(sx,sy)=>{const w=toWorld(sx,sy);return[...S.pieces].sort((a,b)=>b.y-a.y).find(p=>{const h=p.gate?GH:PH;return Math.abs(w.x-p.x)<h*.35&&w.y<p.y+10&&w.y>p.y-h})};
+const ptrs=new Map();let pinch=null;
+cv.onpointerdown=e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(ptrs.size===2){S.pan=null;const[a,b]=[...ptrs.values()];pinch=hyp(a.x-b.x,a.y-b.y);return}
+ if(S.drag)return;S.camTo=null;const x=e.clientX,y=e.clientY;
+ if(S.mode==='build'&&e.button===0){const p=hit(x,y);
+  if(p){const now=performance.now();if(S.lastTap.p===p&&now-S.lastTap.t<400){S.pieces.splice(S.pieces.indexOf(p),1);ui();return}S.lastTap={t:now,p};
+   S.pieces.splice(S.pieces.indexOf(p),1);S.drag={type:p.gate?'gate':'pillar',gate:p.gate,x,y,sx:x,sy:y,moved:false,orig:p};return}
+  if(S.armed&&left(S.armed)){place(S.armed,x,y);return}}
+ S.pan={x,y,cx:S.cam.x,cy:S.cam.y};cv.style.cursor='grabbing'};
+cv.onpointermove=e=>{S.hover=e.pointerType==='mouse'?{x:e.clientX,y:e.clientY}:null};cv.onpointerleave=()=>S.hover=null;
+cv.oncontextmenu=e=>e.preventDefault();
+cv.onwheel=e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)};
+addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptrs.size===2&&pinch){const[a,b]=[...ptrs.values()],d2=hyp(a.x-b.x,a.y-b.y);zoomAt(d2/pinch,(a.x+b.x)/2,(a.y+b.y)/2);pinch=d2;return}
+ const d=S.drag;if(d){d.x=e.clientX;d.y=e.clientY;if(hyp(d.x-d.sx,d.y-d.sy)>8)d.moved=true}
+ else if(S.pan){S.cam.x=S.pan.cx-(e.clientX-S.pan.x)/S.cam.z;S.cam.y=S.pan.cy-(e.clientY-S.pan.y)/S.cam.z;clampCam()}});
+addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;cv.style.cursor='grab';S.pan=null;const d=S.drag;if(!d)return;S.drag=null;
+ if(!d.moved&&!d.orig){S.armed=S.armed===d.type?null:d.type;ui();return}
+ if(!d.moved&&d.orig){S.pieces.push(d.orig);ui();return}
+ const onMap=document.elementFromPoint(e.clientX,e.clientY)===cv;
+ if(!(onMap&&place(d.type,e.clientX,e.clientY))){if(d.orig)S.pieces.push(d.orig);else if(!onMap);ui()}});
+addEventListener('keydown',e=>S.keys[e.key.toLowerCase()]=1);addEventListener('keyup',e=>S.keys[e.key.toLowerCase()]=0);
+$('zi').onclick=()=>zoomAt(1.25,vw/2,vh/2);$('zo').onclick=()=>zoomAt(.8,vw/2,vh/2);$('bFit').onclick=fit;$('bMap').onclick=wholeMap;
+$('bDone').onclick=done;$('bEdit').onclick=edit;$('bReset').onclick=reset;$('bRep').onclick=showReport;$('rx').onclick=()=>$('report').hidden=true;
+const mini=$('mini'),jump=e=>{if(e.buttons){const r=mini.getBoundingClientRect();S.cam.x=(e.clientX-r.left)/r.width*W-vw/S.cam.z/2;S.cam.y=(e.clientY-r.top)/r.height*H-vh/S.cam.z/2;clampCam()}};
+mini.onpointerdown=jump;mini.onpointermove=jump;
+
+/* ---------- start ---------- */
+Promise.all(KEYS.map(k=>new Promise(r=>{const i=new Image();i.onload=()=>r(IM[k]=i);i.src=url(k)}))).then(()=>{
+ vw=innerWidth;vh=innerHeight;S.cam.z=zmin()*1.25;S.cam.x=(W-vw/S.cam.z)/2;S.cam.y=(H-vh/S.cam.z)/2;themeUI();requestAnimationFrame(frame)});
+</script>
+</body>
+</html>
